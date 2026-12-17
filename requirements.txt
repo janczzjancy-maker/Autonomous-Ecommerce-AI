@@ -1,0 +1,6 @@
+streamlit
+pandas
+openai
+openai-agents
+sqlalchemy
+python-dotenv
