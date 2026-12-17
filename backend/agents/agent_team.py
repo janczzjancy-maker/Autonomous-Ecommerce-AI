@@ -4,6 +4,8 @@ import re
 
 from agents import Agent, Runner
 from dotenv import load_dotenv
+from backend.database.db import SessionLocal
+from backend.database.models import Order, Payment, Delivery
 
 from backend.agents.customer_support_agent import customer_support_agent
 from backend.agents.order_management_agent import order_management_agent
@@ -11,11 +13,8 @@ from backend.agents.inventory_management_agent import inventory_management_agent
 from backend.agents.payment_verification_agent import payment_verification_agent
 from backend.agents.delivery_tracking_agent import delivery_tracking_agent
 
-from backend.services.conversation_service import (
-    save_message,
-    get_conversation_history
-)
 
+from backend.services.conversation_service import save_message, get_conversation_history
 from backend.services.agent_log_service import save_agent_log
 
 from backend.tools.approval_tool import create_approval_request
@@ -121,6 +120,32 @@ async def run_manager_request(
         )
 
         return final_response
+
+
+    # ---------------- COMPLETE ORDER SUMMARY ----------------
+
+    if order_id and all(word in request for word in ["payment", "delivery"]) and any(word in request for word in ["summarize", "summary", "analyze"]):
+        db = SessionLocal()
+        try:
+            order = db.query(Order).filter_by(id=order_id).first()
+            payment = db.query(Payment).filter_by(order_id=order_id).first()
+            delivery = db.query(Delivery).filter_by(order_id=order_id).first()
+
+            if not order:
+                final_response = f"Order {order_id} was not found."
+            else:
+                final_response = (
+                    f"Order ID: {order_id}\\n"
+                    f"Order Status: {order.status}\\n"
+                    f"Payment Status: {payment.status if payment else 'No payment record'}\\n"
+                    f"Delivery Status: {delivery.status if delivery else 'No delivery record'}"
+                )
+
+            save_message(session_id=session_id, role="assistant", message=final_response, order_id=order_id)
+            save_agent_log(session_id=session_id, agent_name="E-Commerce Manager Agent", action="Complete Order Summary", input_text=customer_request, output_text=final_response, status="Success")
+            return final_response
+        finally:
+            db.close()
 
     # ---------------- AGENT ROUTING ----------------
 
